@@ -18,6 +18,7 @@ This TypeScript application reviews configured GitHub pull requests using Flue v
 ## Invariants
 
 - Only configured repositories and comments matching the configured trigger may request a review.
+- Text after the first trigger is a permission-checked, bounded review brief. It may steer focus and questions, but never narrows review completeness or overrides host policy, scope, tools, verification, or finding publication rules. Its raw text lives in a host-created file outside the contributor checkout and is never passed directly to verification or publication.
 - Repository `write` or `admin` permission is required at Queue consumption time.
 - At most one review Workflow may be active for a pull request.
 - Busy requests are acknowledged and discarded after adding the configured reaction; they never wait for later execution.

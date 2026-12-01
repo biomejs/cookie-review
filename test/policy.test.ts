@@ -5,6 +5,11 @@ import {
 	isActiveWorkflowStatus,
 	isConfiguredReviewRequest,
 } from "../src/github/policy.ts";
+import {
+	countUnicodeCodePoints,
+	extractReviewBrief,
+	MAX_REVIEW_BRIEF_LENGTH,
+} from "../src/review/brief.ts";
 
 describe("GitHub review policy", () => {
 	it("matches the configured command with boundaries and flexible whitespace", () => {
@@ -17,6 +22,66 @@ describe("GitHub review policy", () => {
 		expect(
 			containsTrigger("@biome-cookie reviewer", "@biome-cookie review"),
 		).toBe(false);
+	});
+
+	it("extracts bounded Markdown after the first trigger", () => {
+		expect(
+			extractReviewBrief(
+				"Please take a look @biome-cookie review: focus on compatibility",
+				"@biome-cookie review",
+			),
+		).toEqual({ body: "focus on compatibility", truncated: false });
+		expect(
+			extractReviewBrief(
+				"@biome-cookie review — check error handling\n- preserve this list",
+				"@biome-cookie review",
+			),
+		).toEqual({
+			body: "check error handling\n- preserve this list",
+			truncated: false,
+		});
+		expect(
+			extractReviewBrief(
+				"@biome-cookie review\n- parser behavior\n- regression tests",
+				"@biome-cookie review",
+			),
+		).toEqual({
+			body: "- parser behavior\n- regression tests",
+			truncated: false,
+		});
+		expect(
+			extractReviewBrief(
+				"@biome-cookie review: first request\n@biome-cookie review second request",
+				"@biome-cookie review",
+			),
+		).toEqual({
+			body: "first request\n@biome-cookie review second request",
+			truncated: false,
+		});
+		expect(
+			extractReviewBrief("@biome-cookie review", "@biome-cookie review"),
+		).toBeUndefined();
+	});
+
+	it("truncates review briefs by Unicode code point", () => {
+		const brief = extractReviewBrief(
+			`@biome-cookie review ${"🍪".repeat(MAX_REVIEW_BRIEF_LENGTH + 1)}`,
+			"@biome-cookie review",
+		);
+
+		expect(brief?.truncated).toBe(true);
+		expect(countUnicodeCodePoints(brief?.body ?? "")).toBe(
+			MAX_REVIEW_BRIEF_LENGTH,
+		);
+	});
+
+	it("keeps existing trigger behavior inside fenced Markdown", () => {
+		expect(
+			containsTrigger(
+				"```md\n@biome-cookie review\n```",
+				"@biome-cookie review",
+			),
+		).toBe(true);
 	});
 
 	it("only accepts configured pull requests", () => {

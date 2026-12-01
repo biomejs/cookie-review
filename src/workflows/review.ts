@@ -79,6 +79,7 @@ export class ReviewWorkflow extends WorkflowEntrypoint<
 						pullNumber: request.pullNumber,
 						repo,
 					}),
+					...(request.reviewBrief ? { reviewBrief: request.reviewBrief } : {}),
 					title: response.data.title,
 				} satisfies PullRequestSnapshot;
 			});
@@ -144,7 +145,9 @@ export class ReviewWorkflow extends WorkflowEntrypoint<
 						});
 
 					try {
-						return await readStructuredReview(result.data);
+						return await readStructuredReview(result.data, {
+							hasReviewBrief: request.reviewBrief !== undefined,
+						});
 					} catch (error) {
 						console.error({
 							error: serializeError(error),
@@ -192,6 +195,9 @@ export class ReviewWorkflow extends WorkflowEntrypoint<
 					deliveryId: request.deliveryId,
 					diffsByPath: diffs,
 					review,
+					...(request.reviewBrief
+						? { reviewBrief: { truncated: request.reviewBrief.truncated } }
+						: {}),
 				});
 			});
 

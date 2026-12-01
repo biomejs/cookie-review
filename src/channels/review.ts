@@ -1,9 +1,11 @@
 import { createGitHubChannel } from "@flue/github";
+import { config } from "../config.ts";
 import {
 	isConfiguredIssueTriageRequest,
 	isConfiguredReviewRequest,
 	isReproductionUpdate,
 } from "../github/policy.ts";
+import { extractReviewBrief } from "../review/brief.ts";
 import type { ReviewRequest } from "../review/request.ts";
 import type { IssueTriageRequest } from "../triage/request.ts";
 
@@ -97,11 +99,13 @@ export function createReviewChannel(input: {
 				return;
 			}
 
+			const reviewBrief = extractReviewBrief(comment.body, config.trigger);
 			await input.queue.send({
 				commentId: comment.id,
 				deliveryId: delivery.deliveryId,
 				pullNumber: issue.number,
 				repository: repository.full_name,
+				...(reviewBrief ? { reviewBrief } : {}),
 				sender: sender.login,
 			});
 		},

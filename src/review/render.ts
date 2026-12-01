@@ -1,3 +1,4 @@
+import { REVIEW_BRIEF_TRUNCATION_NOTICE } from "./brief.ts";
 import type { Finding, ReviewResult } from "./schema.ts";
 
 export function renderFinding(finding: Finding) {
@@ -24,6 +25,7 @@ export function renderReviewBody(input: {
 	deliveryId: string;
 	inlineCount: number;
 	review: ReviewResult;
+	reviewBriefTruncated: boolean;
 	suggestionCount: number;
 }) {
 	const sections = [
@@ -33,6 +35,14 @@ export function renderReviewBody(input: {
 			? "Review complete. No findings."
 			: `Review complete. ${input.inlineCount} finding${input.inlineCount === 1 ? " was" : "s were"} added inline.`,
 	];
+
+	if (input.review.briefResponse !== undefined) {
+		sections.push("## Requested Focus");
+		if (input.reviewBriefTruncated) {
+			sections.push(`> ${REVIEW_BRIEF_TRUNCATION_NOTICE}`);
+		}
+		sections.push(input.review.briefResponse);
+	}
 
 	if (input.review.questions.length > 0) {
 		sections.push(

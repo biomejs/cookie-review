@@ -1,4 +1,5 @@
 import { config, getRepositoryConfig } from "../config.ts";
+import { containsReviewTrigger } from "../review/brief.ts";
 
 const ORGANIZATION_ASSOCIATIONS = new Set(["MEMBER", "OWNER"]);
 const ACTIVE_WORKFLOW_STATUSES = new Set([
@@ -52,9 +53,7 @@ export function isOrganizationMember(authorAssociation: string) {
 }
 
 export function containsTrigger(body: string, trigger: string) {
-	const escaped = trigger.trim().split(/\s+/).map(escapeRegExp).join("\\s+");
-	const pattern = new RegExp(`(^|\\s)${escaped}(?=$|\\s|[.,!?;:])`, "i");
-	return pattern.test(body);
+	return containsReviewTrigger(body, trigger);
 }
 
 export function hasReviewPermission(permission: string) {
@@ -63,8 +62,4 @@ export function hasReviewPermission(permission: string) {
 
 export function isActiveWorkflowStatus(status: string) {
 	return ACTIVE_WORKFLOW_STATUSES.has(status);
-}
-
-function escapeRegExp(value: string) {
-	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
