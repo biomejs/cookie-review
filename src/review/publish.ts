@@ -2,7 +2,11 @@ import type { Octokit } from "@octokit/rest";
 import * as v from "valibot";
 import { locateFindings } from "./diff.ts";
 import { renderFinding, renderReviewBody } from "./render.ts";
-import { type ReviewResult, reviewResultSchema } from "./schema.ts";
+import {
+	assertBriefResponse,
+	type ReviewResult,
+	reviewResultSchema,
+} from "./schema.ts";
 import {
 	type SuggestionVerification,
 	sha256,
@@ -11,12 +15,16 @@ import {
 
 type GitHubClient = InstanceType<typeof Octokit>;
 
-export async function readStructuredReview(data: Record<string, unknown[]>) {
+export async function readStructuredReview(
+	data: Record<string, unknown[]>,
+	options: { hasReviewBrief: boolean } = { hasReviewBrief: false },
+) {
 	const writes = data.review;
 	if (!writes || writes.length === 0) {
 		throw new Error("Reviewer did not emit structured review data");
 	}
 	const review = v.parse(reviewResultSchema, writes.at(-1));
+	assertBriefResponse(review, options.hasReviewBrief);
 	const verifications = new Map<string, SuggestionVerification>();
 	for (const value of data.suggestionVerification ?? []) {
 		const parsed = v.safeParse(suggestionVerificationSchema, value);
@@ -48,7 +56,9 @@ export function prepareReviewPublication(input: {
 	deliveryId: string;
 	diffsByPath: ReadonlyMap<string, string>;
 	review: ReviewResult;
+	reviewBrief?: { truncated: boolean };
 }) {
+	assertBriefResponse(input.review, input.reviewBrief !== undefined);
 	const inline = locateFindings(input.review.findings, input.diffsByPath);
 	const suggestionCount = inline.filter(
 		(finding) => finding.suggestion !== null,
@@ -58,6 +68,7 @@ export function prepareReviewPublication(input: {
 			deliveryId: input.deliveryId,
 			inlineCount: inline.length,
 			review: input.review,
+			reviewBriefTruncated: input.reviewBrief?.truncated ?? false,
 			suggestionCount,
 		}),
 		comments: inline.map((finding) => ({
@@ -81,6 +92,7 @@ export async function publishReview(input: {
 	pullNumber: number;
 	repo: string;
 	review: ReviewResult;
+	reviewBrief?: { truncated: boolean };
 }) {
 	const publication = prepareReviewPublication(input);
 	return publishPreparedReview({ ...input, publication });

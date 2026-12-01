@@ -64,7 +64,11 @@ async function consumeReviewRequest(
 ) {
 	const parsed = v.safeParse(reviewRequestSchema, message.body);
 	if (!parsed.success) {
-		console.error("Discarding invalid review request", parsed.issues);
+		console.error({
+			event: "review.request.invalid",
+			issueCount: parsed.issues.length,
+			severity: "error",
+		});
 		message.ack();
 		return;
 	}

@@ -30,6 +30,33 @@ describe("GitHub channel", () => {
 		]);
 	});
 
+	it("snapshots the review brief from the triggering comment", async () => {
+		const messages: ReviewRequest[] = [];
+		const app = createApp(messages);
+		await deliver(
+			app,
+			payload({
+				commentBody:
+					"Please @biome-cookie review: focus on parser compatibility\n- Check recovery",
+			}),
+			"issue_comment",
+		);
+
+		expect(messages).toEqual([
+			{
+				commentId: 42,
+				deliveryId: "delivery-1",
+				pullNumber: 123,
+				repository: "biomejs/biome",
+				reviewBrief: {
+					body: "focus on parser compatibility\n- Check recovery",
+					truncated: false,
+				},
+				sender: "maintainer",
+			},
+		]);
+	});
+
 	it("rejects an invalid signature before enqueueing", async () => {
 		const messages: ReviewRequest[] = [];
 		const app = createApp(messages);

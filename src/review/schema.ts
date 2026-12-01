@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { countUnicodeCodePoints, MAX_BRIEF_RESPONSE_LENGTH } from "./brief.ts";
 
 export const severitySchema = v.picklist(["high", "medium", "low", "optional"]);
 
@@ -79,7 +80,20 @@ export const findingSchema = v.pipe(
 	),
 );
 
+export const briefResponseSchema = v.pipe(
+	v.string(),
+	v.check(
+		(value) => value.trim().length > 0,
+		"Brief response must contain non-whitespace text",
+	),
+	v.check(
+		(value) => countUnicodeCodePoints(value) <= MAX_BRIEF_RESPONSE_LENGTH,
+		`Brief response must not exceed ${MAX_BRIEF_RESPONSE_LENGTH} Unicode code points`,
+	),
+);
+
 export const reviewResultSchema = v.object({
+	briefResponse: v.optional(briefResponseSchema),
 	findings: v.pipe(v.array(findingSchema), v.maxLength(50)),
 	questions: v.pipe(
 		v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(2_000))),
@@ -97,3 +111,17 @@ export const reviewResultSchema = v.object({
 
 export type Finding = v.InferOutput<typeof findingSchema>;
 export type ReviewResult = v.InferOutput<typeof reviewResultSchema>;
+
+export function assertBriefResponse(
+	review: ReviewResult,
+	hasReviewBrief: boolean,
+) {
+	if (hasReviewBrief && review.briefResponse === undefined) {
+		throw new Error("Reviewer did not respond to the review brief");
+	}
+	if (!hasReviewBrief && review.briefResponse !== undefined) {
+		throw new Error(
+			"Reviewer responded to a review brief that was not provided",
+		);
+	}
+}

@@ -6,6 +6,10 @@ import {
 	readBusinessRequirements,
 } from "../src/github/context.ts";
 import {
+	MAX_BRIEF_RESPONSE_LENGTH,
+	REVIEW_BRIEF_TRUNCATION_NOTICE,
+} from "../src/review/brief.ts";
+import {
 	createCheckoutCommand,
 	ensureReviewWorkspace,
 	renderReviewMetadata,
@@ -93,7 +97,35 @@ describe("structured review", () => {
 		expect(publication.body).not.toContain("Empty input is mishandled");
 		expect(publication.body).not.toContain("Missing regression test");
 		expect(publication.body).not.toContain("src/example.ts:90");
+		expect(publication.body).not.toContain("## Requested Focus");
 		expect(publication.body).toContain("<!-- cookie-review:delivery-1 -->");
+	});
+
+	it("renders a bounded response to the requested focus", () => {
+		const publication = prepareReviewPublication({
+			deliveryId: "delivery-brief",
+			diffsByPath: new Map(),
+			review: {
+				...review,
+				briefResponse:
+					"Parser compatibility was examined; no additional concern was found.",
+				findings: [],
+				questions: ["Is the fallback behavior intentional?"],
+			},
+			reviewBrief: { truncated: true },
+		});
+
+		expect(publication.body).toContain("## Requested Focus");
+		expect(publication.body).toContain(REVIEW_BRIEF_TRUNCATION_NOTICE);
+		expect(publication.body).toContain(
+			"Parser compatibility was examined; no additional concern was found.",
+		);
+		expect(publication.body.indexOf("## Review Summary")).toBeLessThan(
+			publication.body.indexOf("## Requested Focus"),
+		);
+		expect(publication.body.indexOf("## Requested Focus")).toBeLessThan(
+			publication.body.indexOf("## Questions"),
+		);
 	});
 
 	it("parses each right-side hunk independently", () => {
@@ -146,6 +178,43 @@ describe("structured review", () => {
 		await expect(readStructuredReview({})).rejects.toThrow(
 			"Reviewer did not emit structured review data",
 		);
+	});
+
+	it("requires a brief response exactly when a review brief exists", async () => {
+		const withResponse = {
+			...review,
+			briefResponse: "Parser compatibility was checked as requested.",
+		};
+
+		await expect(
+			readStructuredReview(
+				{ review: [withResponse] },
+				{ hasReviewBrief: true },
+			),
+		).resolves.toEqual(withResponse);
+		await expect(
+			readStructuredReview({ review: [review] }, { hasReviewBrief: true }),
+		).rejects.toThrow("Reviewer did not respond to the review brief");
+		await expect(
+			readStructuredReview({ review: [withResponse] }),
+		).rejects.toThrow(
+			"Reviewer responded to a review brief that was not provided",
+		);
+	});
+
+	it("bounds brief responses by Unicode code point", () => {
+		expect(
+			v.safeParse(reviewResultSchema, {
+				...review,
+				briefResponse: "🍪".repeat(MAX_BRIEF_RESPONSE_LENGTH),
+			}).success,
+		).toBe(true);
+		expect(
+			v.safeParse(reviewResultSchema, {
+				...review,
+				briefResponse: "🍪".repeat(MAX_BRIEF_RESPONSE_LENGTH + 1),
+			}).success,
+		).toBe(false);
 	});
 
 	it("collects closing issues and same-repository linked discussions", async () => {
@@ -276,6 +345,11 @@ describe("structured review", () => {
 			async exists(path: string) {
 				return { exists: files.has(path) };
 			},
+			async readFile(path: string) {
+				const content = files.get(path);
+				if (content === undefined) throw new Error("missing file");
+				return { content, success: true };
+			},
 			async writeFile(path: string, content: string) {
 				files.set(path, content);
 			},
@@ -300,6 +374,60 @@ describe("structured review", () => {
 		expect(files.get("/workspace/review/REQUIREMENTS.md")).toBe(
 			pull.requirements,
 		);
+		expect(files.has("/workspace/review/REVIEW_BRIEF.md")).toBe(false);
+	});
+
+	it("materializes the bounded review brief and detects corruption", async () => {
+		const files = new Map<string, string>();
+		const sandbox = {
+			async exec() {
+				return { stderr: "", success: true };
+			},
+			async exists(path: string) {
+				return { exists: files.has(path) };
+			},
+			async readFile(path: string) {
+				const content = files.get(path);
+				if (content === undefined) throw new Error("missing file");
+				return { content, success: true };
+			},
+			async writeFile(path: string, content: string) {
+				files.set(path, content);
+			},
+		};
+		const pullWithBrief = {
+			...pull,
+			reviewBrief: {
+				body: "Focus on parser compatibility.",
+				truncated: true,
+			},
+		};
+
+		await ensureReviewWorkspace({
+			pull: pullWithBrief,
+			sandbox,
+			skillPath: configuredSkillPath,
+		});
+
+		const brief = files.get("/workspace/review/REVIEW_BRIEF.md");
+		expect(brief).toContain("Permission-Checked Review Brief");
+		expect(brief).toContain("Focus on parser compatibility.");
+		expect(brief).toContain(REVIEW_BRIEF_TRUNCATION_NOTICE);
+		expect(brief).not.toContain("@maintainer");
+		await ensureReviewWorkspace({
+			pull: pullWithBrief,
+			sandbox,
+			skillPath: configuredSkillPath,
+		});
+
+		files.set("/workspace/review/REVIEW_BRIEF.md", "corrupted");
+		await expect(
+			ensureReviewWorkspace({
+				pull: pullWithBrief,
+				sandbox,
+				skillPath: configuredSkillPath,
+			}),
+		).rejects.toThrow("Prepared workspace has invalid REVIEW_BRIEF.md");
 	});
 
 	it("labels contributor-authored metadata as untrusted", () => {

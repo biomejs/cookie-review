@@ -1,6 +1,12 @@
 # Cookie Review
 
-Cookie Review runs structured, repository-aware pull request reviews for `biomejs/biome`. A maintainer requests a review by commenting `@biome-cookie review` on a pull request.
+Cookie Review runs structured, repository-aware pull request reviews for `biomejs/biome`. A maintainer requests a review by commenting `@biome-cookie review` on a pull request. Text after the command becomes a bounded review brief:
+
+```md
+@biome-cookie review: focus on parser compatibility and recovery behavior
+```
+
+The brief can prioritize attention, provide context to verify, and ask questions, but the reviewer still covers the complete pull request under its configured policy. A non-empty brief receives a `Requested Focus` response in the completed review. Text before the first command is ignored, links are not expanded, and briefs longer than 8,000 Unicode code points are truncated with a notice.
 
 Cookie Review also triages newly opened issues: a bug report from outside the `biomejs` organization that links neither a playground nor a reproduction repository receives the `S-Needs repro` label. When the reporter later edits the issue or comments with a reproduction, `S-Needs repro` is swapped back to `S-Needs triage`.
 
